@@ -4,19 +4,269 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0E1320">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Morning Notes">
 <title>Morning Notes</title>
 <style>
-  :root{color-scheme:dark}
-  body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0E1320;color:#C9D2E3;
-       font-family:-apple-system,"SF Pro Text","Helvetica Neue",sans-serif;text-align:center}
-  h1{font-weight:600;font-size:28px;margin:0 0 8px;color:#E6ECF7}
-  p{margin:0;opacity:.7}
+  :root{
+    --bg:#0E1320; --surface:#172034; --line:#26314A;
+    --text:#D5DCEA; --muted:#8792A8; --warm:#E8B86B; --on-warm:#22180A;
+    --stop:#D9826F; color-scheme:dark;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{height:100%}
+  body{margin:0;background:var(--bg);color:var(--text);
+       font-family:-apple-system,"SF Pro Text","Helvetica Neue",sans-serif;
+       -webkit-user-select:none;user-select:none}
+  main{min-height:100%;display:flex;flex-direction:column;align-items:center;
+       padding:calc(env(safe-area-inset-top) + 28px) 24px calc(env(safe-area-inset-bottom) + 28px);
+       text-align:center}
+  header{width:100%}
+  .day{margin:0;color:var(--muted);font-size:15px;letter-spacing:.02em}
+  h1{margin:6px 0 0;font-weight:600;font-size:26px;color:var(--text)}
+  .stage{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;width:100%}
+
+  /* the big button */
+  .mic{position:relative;width:184px;height:184px;border-radius:50%;border:0;cursor:pointer;
+       background:var(--warm);color:var(--on-warm);display:grid;place-items:center;
+       box-shadow:0 0 0 10px rgba(232,184,107,.10),0 0 0 22px rgba(232,184,107,.05)}
+  .mic svg{width:64px;height:64px}
+  .mic:active{transform:scale(.97)}
+  .mic.rec{background:var(--stop);box-shadow:none}
+  .mic.rec::before,.mic.rec::after{content:"";position:absolute;inset:-14px;border-radius:50%;
+       border:2px solid var(--stop);opacity:0;animation:ring 2.4s ease-out infinite}
+  .mic.rec::after{animation-delay:1.2s}
+  @keyframes ring{0%{transform:scale(.92);opacity:.55}100%{transform:scale(1.18);opacity:0}}
+  @media (prefers-reduced-motion:reduce){.mic.rec::before,.mic.rec::after{animation:none}}
+
+  .hint{margin:0;color:var(--muted);font-size:17px;line-height:1.4;max-width:24ch}
+  .timer{margin:0;font-size:40px;font-weight:300;font-variant-numeric:tabular-nums;color:var(--text)}
+
+  /* review */
+  .player{display:flex;align-items:center;gap:16px;background:var(--surface);border:1px solid var(--line);
+          border-radius:20px;padding:14px 18px;width:100%;max-width:320px}
+  .play{flex:none;width:56px;height:56px;border-radius:50%;border:0;background:var(--line);color:var(--text);
+        display:grid;place-items:center;cursor:pointer}
+  .play svg{width:24px;height:24px}
+  .bar{flex:1;height:6px;border-radius:3px;background:var(--line);overflow:hidden}
+  .bar i{display:block;height:100%;width:0;background:var(--warm)}
+  .len{flex:none;color:var(--muted);font-variant-numeric:tabular-nums;font-size:15px}
+  .save{width:100%;max-width:320px;height:62px;border:0;border-radius:31px;background:var(--warm);color:var(--on-warm);
+        font:600 20px -apple-system,"SF Pro Text",sans-serif;cursor:pointer}
+  .again{border:0;background:none;color:var(--muted);font-size:17px;padding:10px 16px;cursor:pointer}
+
+  .foot{margin:0;color:var(--muted);font-size:15px;min-height:1.4em}
+  .toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 70px);transform:translateX(-50%);
+         background:var(--surface);border:1px solid var(--line);color:var(--text);border-radius:999px;
+         padding:10px 20px;font-size:16px;opacity:0;transition:opacity .3s;pointer-events:none}
+  .toast.show{opacity:1}
+  [hidden]{display:none!important}
 </style>
 </head>
 <body>
-  <main>
-    <h1>Morning Notes</h1>
-    <p>Version 0.1: set-up only. The main screen comes in round 1.</p>
-  </main>
+<main>
+  <header>
+    <p class="day" id="day"></p>
+    <h1>How was the night?</h1>
+  </header>
+
+  <section class="stage">
+    <!-- idle and recording -->
+    <div id="recordView" style="display:contents">
+      <p class="timer" id="timer" hidden>0:00</p>
+      <button class="mic" id="mic" type="button" aria-label="Start recording">
+        <svg id="micIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2.5" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3.5"/></svg>
+        <svg id="stopIcon" viewBox="0 0 24 24" hidden><rect x="6" y="6" width="12" height="12" rx="2.5" fill="currentColor"/></svg>
+      </button>
+      <p class="hint" id="hint">Tap and tell how the night went</p>
+    </div>
+
+    <!-- review before saving -->
+    <div id="reviewView" style="display:contents" hidden>
+      <div class="player">
+        <button class="play" id="play" type="button" aria-label="Play">
+          <svg id="playIcon" viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z" fill="currentColor"/></svg>
+          <svg id="pauseIcon" viewBox="0 0 24 24" hidden><rect x="6.5" y="5" width="4" height="14" rx="1" fill="currentColor"/><rect x="13.5" y="5" width="4" height="14" rx="1" fill="currentColor"/></svg>
+        </button>
+        <div class="bar"><i id="progress"></i></div>
+        <span class="len" id="len">0:00</span>
+      </div>
+      <button class="save" id="save" type="button">Save</button>
+      <button class="again" id="again" type="button">Record again</button>
+    </div>
+  </section>
+
+  <p class="foot" id="foot"></p>
+</main>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+const APP_VERSION = "0.2";
+const $ = id => document.getElementById(id);
+
+/* ---------- storage: IndexedDB on this phone only ---------- */
+const DB_NAME = "morning-notes", STORE = "notes";
+function openDb(){
+  return new Promise((res, rej) => {
+    const r = indexedDB.open(DB_NAME, 1);
+    r.onupgradeneeded = () => {
+      const s = r.result.createObjectStore(STORE, { keyPath: "id" });
+      s.createIndex("createdAt", "createdAt");
+    };
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+  });
+}
+async function addNote(note){
+  const db = await openDb();
+  return new Promise((res, rej) => {
+    const tx = db.transaction(STORE, "readwrite");
+    tx.objectStore(STORE).add(note);
+    tx.oncomplete = () => res();
+    tx.onerror = () => rej(tx.error);
+  });
+}
+async function allNotes(){
+  const db = await openDb();
+  return new Promise((res, rej) => {
+    const r = db.transaction(STORE).objectStore(STORE).getAll();
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+  });
+}
+// Ask the browser not to clear this data when space runs low.
+if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+
+/* ---------- helpers ---------- */
+const fmt = s => { s = Math.max(0, Math.round(s)); return Math.floor(s/60) + ":" + String(s%60).padStart(2,"0"); };
+const timeOf = d => d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+function toast(msg){ const t = $("toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove("show"), 2600); }
+$("day").textContent = new Date().toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" });
+
+/* ---------- recording ---------- */
+let recorder = null, stream = null, chunks = [], startedAt = 0, tick = null;
+let pending = null;   // { blob, mime, seconds, createdAt }
+let audio = null, audioUrl = null;
+
+function pickMime(){
+  if (!window.MediaRecorder) return "";
+  for (const m of ["audio/mp4", "audio/aac", "audio/webm;codecs=opus", "audio/webm"])
+    if (MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(m)) return m;
+  return "";
+}
+
+async function startRecording(){
+  if (!navigator.mediaDevices || !window.MediaRecorder){
+    toast("This phone can't record here. Please type instead."); return;
+  }
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  } catch (e) {
+    toast("Microphone not allowed. Check Settings to allow it."); return;
+  }
+  const mime = pickMime();
+  recorder = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
+  chunks = [];
+  recorder.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+  recorder.onstop = onStopped;
+  recorder.start(1000);
+  startedAt = Date.now();
+  setRecordingUi(true);
+  tick = setInterval(() => { $("timer").textContent = fmt((Date.now() - startedAt) / 1000); }, 250);
+}
+
+function stopRecording(){
+  if (recorder && recorder.state !== "inactive") recorder.stop();
+}
+
+function onStopped(){
+  clearInterval(tick);
+  const seconds = (Date.now() - startedAt) / 1000;
+  if (stream) stream.getTracks().forEach(t => t.stop());   // turns the iPhone mic indicator off
+  stream = null;
+  const mime = (recorder && recorder.mimeType) || (chunks[0] && chunks[0].type) || "audio/mp4";
+  const blob = new Blob(chunks, { type: mime });
+  setRecordingUi(false);
+  if (!blob.size || seconds < 0.8){ toast("That was too short. Try again."); return; }
+  pending = { blob, mime, seconds, createdAt: new Date() };
+  showReview();
+}
+
+function setRecordingUi(on){
+  $("mic").classList.toggle("rec", on);
+  $("mic").setAttribute("aria-label", on ? "Stop recording" : "Start recording");
+  $("micIcon").toggleAttribute("hidden", on); $("stopIcon").toggleAttribute("hidden", !on);  // SVG has no .hidden property
+  $("timer").hidden = !on; $("timer").textContent = "0:00";
+  $("hint").textContent = on ? "Tap to stop" : "Tap and tell how the night went";
+}
+
+$("mic").addEventListener("click", () => {
+  if (recorder && recorder.state === "recording") stopRecording(); else startRecording();
+});
+
+/* ---------- review: play back, save or record again ---------- */
+function showReview(){
+  $("recordView").hidden = true; $("reviewView").hidden = false;
+  $("len").textContent = fmt(pending.seconds);
+  $("progress").style.width = "0";
+  if (audioUrl) URL.revokeObjectURL(audioUrl);
+  audioUrl = URL.createObjectURL(pending.blob);
+  audio = new Audio(audioUrl);
+  audio.ontimeupdate = () => {
+    const d = isFinite(audio.duration) ? audio.duration : pending.seconds;
+    $("progress").style.width = Math.min(100, audio.currentTime / d * 100) + "%";
+    $("len").textContent = fmt(d - audio.currentTime);
+  };
+  audio.onended = () => { setPlaying(false); $("progress").style.width = "0"; $("len").textContent = fmt(pending.seconds); };
+}
+function setPlaying(on){ $("playIcon").toggleAttribute("hidden", on); $("pauseIcon").toggleAttribute("hidden", !on); $("play").setAttribute("aria-label", on ? "Pause" : "Play"); }
+$("play").addEventListener("click", () => {
+  if (!audio) return;
+  if (audio.paused){ audio.play().then(() => setPlaying(true)).catch(() => toast("Can't play this recording.")); }
+  else { audio.pause(); setPlaying(false); }
+});
+
+function backToStart(){
+  if (audio){ audio.pause(); audio = null; }
+  if (audioUrl){ URL.revokeObjectURL(audioUrl); audioUrl = null; }
+  setPlaying(false);
+  pending = null;
+  $("reviewView").hidden = true; $("recordView").hidden = false;
+}
+$("again").addEventListener("click", backToStart);
+
+$("save").addEventListener("click", async () => {
+  if (!pending) return;
+  $("save").disabled = true;
+  try {
+    // Stored as raw bytes, not a Blob: older iPhone Safari versions lose Blobs in IndexedDB.
+    const bytes = await pending.blob.arrayBuffer();
+    await addNote({
+      id: pending.createdAt.toISOString(),
+      createdAt: pending.createdAt.toISOString(),
+      audio: bytes, audioType: pending.mime, seconds: Math.round(pending.seconds),
+      appVersion: APP_VERSION
+    });
+    toast("Saved at " + timeOf(pending.createdAt));
+    backToStart();
+    refreshFoot();
+  } catch (e) {
+    toast("Could not save. Please try again.");
+  } finally {
+    $("save").disabled = false;
+  }
+});
+
+/* ---------- footer: what is saved this morning ---------- */
+async function refreshFoot(){
+  try {
+    const today = new Date().toDateString();
+    const n = (await allNotes()).filter(x => new Date(x.createdAt).toDateString() === today).length;
+    $("foot").textContent = n ? (n === 1 ? "1 note saved today" : n + " notes saved today") : "";
+  } catch (e) { $("foot").textContent = ""; }
+}
+refreshFoot();
+</script>
 </body>
 </html>
