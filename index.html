@@ -70,6 +70,25 @@
   .ends{display:flex;justify-content:space-between;margin-top:8px;color:var(--muted);font-size:14px}
   .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
   .foot{margin:0;color:var(--muted);font-size:15px;min-height:1.4em}
+  .link{border:0;background:none;color:var(--warm);font-size:17px;padding:10px 16px;cursor:pointer}
+  .pastView{align-items:stretch;text-align:left}
+  .pastHead{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px}
+  .pastHead h1{margin:0}
+  .pastHead .link{padding-right:0}
+  .list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:12px}
+  .item{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:14px 16px}
+  .item .top{display:flex;align-items:center;gap:10px}
+  .item .when{flex:1;min-width:0}
+  .item .d{display:block;color:var(--text);font-size:17px;font-weight:600}
+  .item .t{display:block;color:var(--muted);font-size:14px}
+  .score{flex:none;min-width:40px;height:40px;border-radius:20px;display:flex;align-items:baseline;justify-content:center;padding:9px 12px 0;
+         background:var(--line);color:var(--text);font-weight:600;font-size:17px}
+  .score small{font-weight:400;color:var(--muted);font-size:13px;margin-left:1px}
+  .item .play{width:44px;height:44px}
+  .item .play svg{width:20px;height:20px}
+  .item p{margin:10px 0 0;font-size:16px;line-height:1.45;white-space:pre-wrap;word-break:break-word;
+          -webkit-user-select:text;user-select:text}
+  .empty{color:var(--muted);text-align:center;margin-top:40px}
   .toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 70px);transform:translateX(-50%);
          background:var(--surface);border:1px solid var(--line);color:var(--text);border-radius:999px;
          padding:10px 20px;font-size:16px;opacity:0;transition:opacity .3s;pointer-events:none}
@@ -78,7 +97,7 @@
 </style>
 </head>
 <body>
-<main>
+<main id="home">
   <header>
     <p class="day" id="day"></p>
     <h1>How was the night?</h1>
@@ -126,11 +145,21 @@
   </section>
 
   <p class="foot" id="foot"></p>
+  <button class="link" id="openPast" type="button" hidden>Past mornings</button>
+</main>
+
+<!-- past mornings, newest first -->
+<main id="past" class="pastView" hidden>
+  <header class="pastHead">
+    <h1>Past mornings</h1>
+    <button class="link" id="closePast" type="button">Done</button>
+  </header>
+  <ol class="list" id="list"></ol>
 </main>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script>
-const APP_VERSION = "0.4";
+const APP_VERSION = "0.5";
 const $ = id => document.getElementById(id);
 
 /* ---------- storage: IndexedDB on this phone only ---------- */
@@ -333,8 +362,65 @@ async function refreshFoot(){
     const today = new Date().toDateString();
     const n = (await allNotes()).filter(x => new Date(x.createdAt).toDateString() === today).length;
     $("foot").textContent = n ? (n === 1 ? "1 note saved today" : n + " notes saved today") : "";
+    $("openPast").hidden = !(await allNotes()).length;
   } catch (e) { $("foot").textContent = ""; }
 }
+
+/* ---------- past mornings ---------- */
+const PLAY_SVG = '<svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z" fill="currentColor"/></svg>';
+const PAUSE_SVG = '<svg viewBox="0 0 24 24"><rect x="6.5" y="5" width="4" height="14" rx="1" fill="currentColor"/><rect x="13.5" y="5" width="4" height="14" rx="1" fill="currentColor"/></svg>';
+let pastAudio = null, pastUrl = null, pastBtn = null;
+function stopPast(){
+  if (pastAudio){ pastAudio.onended = null; pastAudio.pause(); pastAudio = null; }
+  if (pastUrl){ URL.revokeObjectURL(pastUrl); pastUrl = null; }
+  if (pastBtn){ pastBtn.innerHTML = PLAY_SVG; pastBtn.setAttribute("aria-label", "Play"); pastBtn = null; }
+}
+function playPast(note, btn){
+  const same = pastBtn === btn;
+  stopPast();
+  if (same) return;                       // second tap on the same note = stop
+  pastUrl = URL.createObjectURL(new Blob([note.audio], { type: note.audioType || "audio/mp4" }));
+  pastAudio = new Audio(pastUrl); pastBtn = btn;
+  btn.innerHTML = PAUSE_SVG; btn.setAttribute("aria-label", "Stop");
+  pastAudio.onended = stopPast;
+  pastAudio.play().catch(() => { stopPast(); toast("Can't play this recording."); });
+}
+async function showPast(){
+  stopPast();
+  const notes = (await allNotes()).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const list = $("list"); list.textContent = "";
+  if (!notes.length){ const li = document.createElement("li"); li.className = "empty"; li.textContent = "Nothing saved yet."; list.append(li); }
+  for (const n of notes){
+    const d = new Date(n.createdAt);
+    const li = document.createElement("li"); li.className = "item";
+    const top = document.createElement("div"); top.className = "top";
+    const when = document.createElement("div"); when.className = "when";
+    const dd = document.createElement("span"); dd.className = "d";
+    dd.textContent = d.toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" });
+    const tt = document.createElement("span"); tt.className = "t";
+    tt.textContent = timeOf(d) + (n.seconds ? " · voice " + fmt(n.seconds) : "");
+    when.append(dd, tt); top.append(when);
+    if (n.rested){
+      const sc = document.createElement("span"); sc.className = "score";
+      sc.setAttribute("aria-label", "Rested " + n.rested + " of 5");
+      sc.innerHTML = n.rested + "<small>/5</small>";
+      top.append(sc);
+    }
+    if (n.audio){
+      const b = document.createElement("button"); b.type = "button"; b.className = "play";
+      b.innerHTML = PLAY_SVG; b.setAttribute("aria-label", "Play");
+      b.addEventListener("click", () => playPast(n, b));
+      top.append(b);
+    }
+    li.append(top);
+    if (n.text){ const p = document.createElement("p"); p.textContent = n.text; li.append(p); }
+    list.append(li);
+  }
+  $("home").hidden = true; $("past").hidden = false; window.scrollTo(0, 0);
+}
+function closePast(){ stopPast(); $("past").hidden = true; $("home").hidden = false; }
+$("openPast").addEventListener("click", showPast);
+$("closePast").addEventListener("click", closePast);
 refreshFoot();
 </script>
 </body>
