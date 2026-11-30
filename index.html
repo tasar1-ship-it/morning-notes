@@ -176,7 +176,7 @@
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script>
-const APP_VERSION = "0.9";
+const APP_VERSION = "0.10";
 const $ = id => document.getElementById(id);
 
 /* ---------- languages: English and Korean; the choice stays on the phone ---------- */
@@ -191,7 +191,7 @@ const TEXT = {
     startRec: "Start recording", stopRec: "Stop recording", play: "Play", pause: "Pause", stop: "Stop",
     noRecorder: "This phone can't record here. Please type instead.",
     noMic: "Microphone not allowed. Check Settings to allow it.",
-    tooShort: "That was too short. Try again.", cantPlay: "Can't play this recording.",
+    tooShort: "That was too short. Try again.", noSound: "No sound came through from the microphone.", cantPlay: "Can't play this recording.",
     savedAt: t => "Saved at " + t, saveFailed: "Could not save. Please try again.",
     exportReady: "Export ready", exportFailed: "Export failed. Please try again.",
     today: n => n === 1 ? "1 note saved today" : n + " notes saved today",
@@ -210,7 +210,7 @@ const TEXT = {
     startRec: "녹음 시작", stopRec: "녹음 멈추기", play: "재생", pause: "일시정지", stop: "정지",
     noRecorder: "이 기기에서는 녹음할 수 없어요. 글로 적어 주세요.",
     noMic: "마이크 권한이 없어요. 설정에서 허용해 주세요.",
-    tooShort: "너무 짧아요. 다시 해 보세요.", cantPlay: "이 녹음을 재생할 수 없어요.",
+    tooShort: "너무 짧아요. 다시 해 보세요.", noSound: "마이크에서 소리가 들어오지 않았어요.", cantPlay: "이 녹음을 재생할 수 없어요.",
     savedAt: t => t + "에 저장했어요", saveFailed: "저장하지 못했어요. 다시 해 보세요.",
     exportReady: "내보내기 준비 완료", exportFailed: "내보내기에 실패했어요. 다시 해 보세요.",
     today: n => "오늘 저장한 기록 " + n + "개",
@@ -311,7 +311,8 @@ function onStopped(){
   const mime = (recorder && recorder.mimeType) || (chunks[0] && chunks[0].type) || "audio/mp4";
   const blob = new Blob(chunks, { type: mime });
   setRecordingUi(false);
-  if (!blob.size || seconds < 0.8){ toast(T("tooShort")); return; }
+  if (seconds < 0.8){ toast(T("tooShort")); return; }
+  if (!blob.size){ toast(T("noSound")); return; }   // the microphone gave no audio at all
   pending = { blob, mime, seconds };
   showReview();
   updateSave();
@@ -570,8 +571,8 @@ $("export").addEventListener("click", async () => {
     if (!readyFile){
       btn.disabled = true; btn.textContent = T("preparing");
       readyFile = await buildExport();
-      btn.disabled = false;
     }
+    btn.disabled = true; btn.textContent = T("exportAll");   // share sheet is open: no "Preparing..." meanwhile
     await shareFile(readyFile);
     toast(T("exportReady"));
     resetExport();
