@@ -28,6 +28,7 @@
   header{width:100%}
   .day{margin:0;color:var(--muted);font-size:15px;letter-spacing:.02em}
   h1{margin:6px 0 0;font-weight:600;font-size:26px;color:var(--text)}
+  #home h1{color:var(--warm)}   /* canvas: heading in the same yellow as the button */
   .stage{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;width:100%}
 
   /* the big button */
@@ -119,7 +120,7 @@
         <svg id="micIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2.5" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3.5"/></svg>
         <svg id="stopIcon" viewBox="0 0 24 24" hidden><rect x="6" y="6" width="12" height="12" rx="2.5" fill="currentColor"/></svg>
       </button>
-      <p class="hint" id="hint">Tap and tell how the night went</p>
+      <p class="hint" id="hint">Tap and tell</p>
     </div>
 
     <!-- review before saving -->
@@ -171,7 +172,7 @@
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script>
-const APP_VERSION = "0.7";
+const APP_VERSION = "0.8";
 const $ = id => document.getElementById(id);
 
 /* ---------- storage: IndexedDB on this phone only ---------- */
@@ -268,7 +269,7 @@ function setRecordingUi(on){
   $("mic").setAttribute("aria-label", on ? "Stop recording" : "Start recording");
   $("micIcon").toggleAttribute("hidden", on); $("stopIcon").toggleAttribute("hidden", !on);  // SVG has no .hidden property
   $("timer").hidden = !on; $("timer").textContent = "0:00";
-  $("hint").textContent = on ? "Tap to stop" : "Tap and tell how the night went";
+  $("hint").textContent = on ? "Tap to stop" : "Tap and tell";
   $("note").hidden = on;
   $("rested").hidden = on;
   updateSave();
