@@ -8,6 +8,9 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Morning Notes">
 <title>Morning Notes</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
 <style>
   :root{
     --bg:#0E1320; --surface:#172034; --line:#26314A;
@@ -168,7 +171,7 @@
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script>
-const APP_VERSION = "0.6";
+const APP_VERSION = "0.7";
 const $ = id => document.getElementById(id);
 
 /* ---------- storage: IndexedDB on this phone only ---------- */
@@ -272,7 +275,7 @@ function setRecordingUi(on){
 }
 
 /* 1 to 5 "how rested"; tap the same number again to clear it. Kept as a draft until saved. */
-const RESTED_KEY = "morning-notes-draft-rested";
+const RESTED_KEY = "mn1_draftRested";
 let rested = Number(localStorage.getItem(RESTED_KEY)) || 0;
 function showRested(){
   document.querySelectorAll(".dots button").forEach(b =>
@@ -294,7 +297,7 @@ function updateSave(){
 }
 
 /* The unsaved text is kept on the phone, so closing the app does not lose it. */
-const DRAFT_KEY = "morning-notes-draft";
+const DRAFT_KEY = "mn1_draft";
 $("note").value = localStorage.getItem(DRAFT_KEY) || "";
 $("note").addEventListener("input", () => {
   try { localStorage.setItem(DRAFT_KEY, $("note").value); } catch (e) {}
@@ -528,6 +531,9 @@ $("export").addEventListener("click", async () => {
   }
 });
 refreshFoot();
+
+// Works offline once opened: the service worker keeps the app's own files on the phone.
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 </script>
 </body>
 </html>
