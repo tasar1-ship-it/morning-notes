@@ -1,0 +1,5 @@
+.DS_Store
+*.m4a
+*.webm
+*.mp4
+exports/
