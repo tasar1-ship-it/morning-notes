@@ -56,6 +56,12 @@
         font:600 20px -apple-system,"SF Pro Text",sans-serif;cursor:pointer}
   .again{border:0;background:none;color:var(--muted);font-size:17px;padding:10px 16px;cursor:pointer}
 
+  .note{width:100%;max-width:320px;min-height:96px;resize:none;background:var(--surface);color:var(--text);
+        border:1px solid var(--line);border-radius:18px;padding:14px 16px;font:17px/1.4 -apple-system,"SF Pro Text",sans-serif;
+        -webkit-user-select:text;user-select:text}
+  .note::placeholder{color:var(--muted)}
+  .note:focus{outline:none;border-color:var(--warm)}
+  .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
   .foot{margin:0;color:var(--muted);font-size:15px;min-height:1.4em}
   .toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 70px);transform:translateX(-50%);
          background:var(--surface);border:1px solid var(--line);color:var(--text);border-radius:999px;
@@ -92,9 +98,13 @@
         <div class="bar"><i id="progress"></i></div>
         <span class="len" id="len">0:00</span>
       </div>
-      <button class="save" id="save" type="button">Save</button>
       <button class="again" id="again" type="button">Record again</button>
     </div>
+
+    <!-- text: typed, or spoken with the keyboard's dictation microphone -->
+    <label class="sr" for="note">Note</label>
+    <textarea class="note" id="note" rows="3" placeholder="Or write a few words. The keyboard's microphone works here too."></textarea>
+    <button class="save" id="save" type="button" hidden>Save</button>
   </section>
 
   <p class="foot" id="foot"></p>
@@ -102,7 +112,7 @@
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script>
-const APP_VERSION = "0.2";
+const APP_VERSION = "0.3";
 const $ = id => document.getElementById(id);
 
 /* ---------- storage: IndexedDB on this phone only ---------- */
@@ -189,8 +199,9 @@ function onStopped(){
   const blob = new Blob(chunks, { type: mime });
   setRecordingUi(false);
   if (!blob.size || seconds < 0.8){ toast("That was too short. Try again."); return; }
-  pending = { blob, mime, seconds, createdAt: new Date() };
+  pending = { blob, mime, seconds };
   showReview();
+  updateSave();
 }
 
 function setRecordingUi(on){
@@ -199,7 +210,23 @@ function setRecordingUi(on){
   $("micIcon").toggleAttribute("hidden", on); $("stopIcon").toggleAttribute("hidden", !on);  // SVG has no .hidden property
   $("timer").hidden = !on; $("timer").textContent = "0:00";
   $("hint").textContent = on ? "Tap to stop" : "Tap and tell how the night went";
+  $("note").hidden = on;
+  updateSave();
 }
+
+/* Save shows when there is a recording or some text. */
+function updateSave(){
+  const recording = recorder && recorder.state === "recording";
+  $("save").hidden = recording || !(pending || $("note").value.trim());
+}
+
+/* The unsaved text is kept on the phone, so closing the app does not lose it. */
+const DRAFT_KEY = "morning-notes-draft";
+$("note").value = localStorage.getItem(DRAFT_KEY) || "";
+$("note").addEventListener("input", () => {
+  try { localStorage.setItem(DRAFT_KEY, $("note").value); } catch (e) {}
+  updateSave();
+});
 
 $("mic").addEventListener("click", () => {
   if (recorder && recorder.state === "recording") stopRecording(); else startRecording();
@@ -212,13 +239,13 @@ function showReview(){
   $("progress").style.width = "0";
   if (audioUrl) URL.revokeObjectURL(audioUrl);
   audioUrl = URL.createObjectURL(pending.blob);
-  audio = new Audio(audioUrl);
-  audio.ontimeupdate = () => {
-    const d = isFinite(audio.duration) ? audio.duration : pending.seconds;
-    $("progress").style.width = Math.min(100, audio.currentTime / d * 100) + "%";
-    $("len").textContent = fmt(d - audio.currentTime);
+  const a = audio = new Audio(audioUrl), secs = pending.seconds;
+  a.ontimeupdate = () => {
+    const d = isFinite(a.duration) ? a.duration : secs;
+    $("progress").style.width = Math.min(100, a.currentTime / d * 100) + "%";
+    $("len").textContent = fmt(d - a.currentTime);
   };
-  audio.onended = () => { setPlaying(false); $("progress").style.width = "0"; $("len").textContent = fmt(pending.seconds); };
+  a.onended = () => { setPlaying(false); $("progress").style.width = "0"; $("len").textContent = fmt(secs); };
 }
 function setPlaying(on){ $("playIcon").toggleAttribute("hidden", on); $("pauseIcon").toggleAttribute("hidden", !on); $("play").setAttribute("aria-label", on ? "Pause" : "Play"); }
 $("play").addEventListener("click", () => {
@@ -227,29 +254,35 @@ $("play").addEventListener("click", () => {
   else { audio.pause(); setPlaying(false); }
 });
 
-function backToStart(){
-  if (audio){ audio.pause(); audio = null; }
+function dropRecording(){
+  if (audio){ audio.ontimeupdate = audio.onended = null; audio.pause(); audio = null; }
   if (audioUrl){ URL.revokeObjectURL(audioUrl); audioUrl = null; }
   setPlaying(false);
   pending = null;
   $("reviewView").hidden = true; $("recordView").hidden = false;
+  updateSave();
 }
-$("again").addEventListener("click", backToStart);
+$("again").addEventListener("click", dropRecording);
 
 $("save").addEventListener("click", async () => {
-  if (!pending) return;
+  const text = $("note").value.trim();
+  if (!pending && !text) return;
   $("save").disabled = true;
+  const now = new Date();
   try {
-    // Stored as raw bytes, not a Blob: older iPhone Safari versions lose Blobs in IndexedDB.
-    const bytes = await pending.blob.arrayBuffer();
-    await addNote({
-      id: pending.createdAt.toISOString(),
-      createdAt: pending.createdAt.toISOString(),
-      audio: bytes, audioType: pending.mime, seconds: Math.round(pending.seconds),
-      appVersion: APP_VERSION
-    });
-    toast("Saved at " + timeOf(pending.createdAt));
-    backToStart();
+    const note = { id: now.toISOString(), createdAt: now.toISOString(), text, appVersion: APP_VERSION };
+    if (pending){
+      // Stored as raw bytes, not a Blob: older iPhone Safari versions lose Blobs in IndexedDB.
+      note.audio = await pending.blob.arrayBuffer();
+      note.audioType = pending.mime;
+      note.seconds = Math.round(pending.seconds);
+    }
+    await addNote(note);
+    toast("Saved at " + timeOf(now));
+    $("note").value = "";
+    try { localStorage.removeItem(DRAFT_KEY); } catch (e) {}
+    $("note").blur();
+    dropRecording();
     refreshFoot();
   } catch (e) {
     toast("Could not save. Please try again.");
