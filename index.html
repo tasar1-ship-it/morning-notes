@@ -61,6 +61,13 @@
         -webkit-user-select:text;user-select:text}
   .note::placeholder{color:var(--muted)}
   .note:focus{outline:none;border-color:var(--warm)}
+  .rested{border:0;margin:0;padding:0;width:100%;max-width:320px}
+  .rested legend{padding:0;margin:0 auto 12px;color:var(--text);font-size:17px}
+  .dots{display:flex;justify-content:space-between}
+  .dots button{width:52px;height:52px;border-radius:50%;border:1px solid var(--line);background:var(--surface);
+        color:var(--text);font:600 19px -apple-system,"SF Pro Text",sans-serif;cursor:pointer}
+  .dots button[aria-checked="true"]{background:var(--warm);border-color:var(--warm);color:var(--on-warm)}
+  .ends{display:flex;justify-content:space-between;margin-top:8px;color:var(--muted);font-size:14px}
   .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
   .foot{margin:0;color:var(--muted);font-size:15px;min-height:1.4em}
   .toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 70px);transform:translateX(-50%);
@@ -104,6 +111,17 @@
     <!-- text: typed, or spoken with the keyboard's dictation microphone -->
     <label class="sr" for="note">Note</label>
     <textarea class="note" id="note" rows="3" placeholder="Or write a few words. The keyboard's microphone works here too."></textarea>
+    <fieldset class="rested" id="rested">
+      <legend>How rested do you feel?</legend>
+      <div class="dots" role="radiogroup" aria-label="How rested, 1 to 5">
+        <button type="button" role="radio" aria-checked="false" data-v="1">1</button>
+        <button type="button" role="radio" aria-checked="false" data-v="2">2</button>
+        <button type="button" role="radio" aria-checked="false" data-v="3">3</button>
+        <button type="button" role="radio" aria-checked="false" data-v="4">4</button>
+        <button type="button" role="radio" aria-checked="false" data-v="5">5</button>
+      </div>
+      <div class="ends"><span>Exhausted</span><span>Fully rested</span></div>
+    </fieldset>
     <button class="save" id="save" type="button" hidden>Save</button>
   </section>
 
@@ -112,7 +130,7 @@
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script>
-const APP_VERSION = "0.3";
+const APP_VERSION = "0.4";
 const $ = id => document.getElementById(id);
 
 /* ---------- storage: IndexedDB on this phone only ---------- */
@@ -211,13 +229,30 @@ function setRecordingUi(on){
   $("timer").hidden = !on; $("timer").textContent = "0:00";
   $("hint").textContent = on ? "Tap to stop" : "Tap and tell how the night went";
   $("note").hidden = on;
+  $("rested").hidden = on;
   updateSave();
 }
+
+/* 1 to 5 "how rested"; tap the same number again to clear it. Kept as a draft until saved. */
+const RESTED_KEY = "morning-notes-draft-rested";
+let rested = Number(localStorage.getItem(RESTED_KEY)) || 0;
+function showRested(){
+  document.querySelectorAll(".dots button").forEach(b =>
+    b.setAttribute("aria-checked", String(Number(b.dataset.v) === rested)));
+}
+document.querySelectorAll(".dots button").forEach(b => b.addEventListener("click", () => {
+  const v = Number(b.dataset.v);
+  rested = (rested === v) ? 0 : v;
+  try { rested ? localStorage.setItem(RESTED_KEY, rested) : localStorage.removeItem(RESTED_KEY); } catch (e) {}
+  showRested();
+  updateSave();
+}));
+showRested();
 
 /* Save shows when there is a recording or some text. */
 function updateSave(){
   const recording = recorder && recorder.state === "recording";
-  $("save").hidden = recording || !(pending || $("note").value.trim());
+  $("save").hidden = recording || !(pending || $("note").value.trim() || rested);
 }
 
 /* The unsaved text is kept on the phone, so closing the app does not lose it. */
@@ -266,11 +301,11 @@ $("again").addEventListener("click", dropRecording);
 
 $("save").addEventListener("click", async () => {
   const text = $("note").value.trim();
-  if (!pending && !text) return;
+  if (!pending && !text && !rested) return;
   $("save").disabled = true;
   const now = new Date();
   try {
-    const note = { id: now.toISOString(), createdAt: now.toISOString(), text, appVersion: APP_VERSION };
+    const note = { id: now.toISOString(), createdAt: now.toISOString(), text, rested: rested || null, appVersion: APP_VERSION };
     if (pending){
       // Stored as raw bytes, not a Blob: older iPhone Safari versions lose Blobs in IndexedDB.
       note.audio = await pending.blob.arrayBuffer();
@@ -280,7 +315,8 @@ $("save").addEventListener("click", async () => {
     await addNote(note);
     toast("Saved at " + timeOf(now));
     $("note").value = "";
-    try { localStorage.removeItem(DRAFT_KEY); } catch (e) {}
+    rested = 0; showRested();
+    try { localStorage.removeItem(DRAFT_KEY); localStorage.removeItem(RESTED_KEY); } catch (e) {}
     $("note").blur();
     dropRecording();
     refreshFoot();
