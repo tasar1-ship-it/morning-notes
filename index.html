@@ -25,7 +25,9 @@
   main{min-height:100%;display:flex;flex-direction:column;align-items:center;
        padding:calc(env(safe-area-inset-top) + 28px) 24px calc(env(safe-area-inset-bottom) + 28px);
        text-align:center}
-  header{width:100%}
+  header{width:100%;position:relative}
+  .lang{position:absolute;top:-14px;right:-10px;border:1px solid var(--line);background:none;color:var(--muted);
+        border-radius:999px;padding:8px 14px;min-height:36px;font-size:14px;cursor:pointer}
   .day{margin:0;color:var(--muted);font-size:15px;letter-spacing:.02em}
   h1{margin:6px 0 0;font-weight:600;font-size:26px;color:var(--text)}
   #home h1{color:var(--warm)}   /* canvas: heading in the same yellow as the button */
@@ -103,13 +105,15 @@
          padding:10px 20px;font-size:16px;white-space:nowrap;opacity:0;transition:opacity .3s;pointer-events:none}
   .toast.show{opacity:1}
   [hidden]{display:none!important}
+  html:lang(ko) body{word-break:keep-all}   /* Korean wraps between words, not inside them */
 </style>
 </head>
 <body>
 <main id="home">
   <header>
     <p class="day" id="day"></p>
-    <h1>How was the night?</h1>
+    <h1 data-t="title">How was the night?</h1>
+    <button class="lang" id="lang" type="button" lang="ko">한국어</button>
   </header>
 
   <section class="stage">
@@ -120,7 +124,7 @@
         <svg id="micIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2.5" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3.5"/></svg>
         <svg id="stopIcon" viewBox="0 0 24 24" hidden><rect x="6" y="6" width="12" height="12" rx="2.5" fill="currentColor"/></svg>
       </button>
-      <p class="hint" id="hint">Tap and tell</p>
+      <p class="hint" id="hint" data-t="hint">Tap and tell</p>
     </div>
 
     <!-- review before saving -->
@@ -133,47 +137,96 @@
         <div class="bar"><i id="progress"></i></div>
         <span class="len" id="len">0:00</span>
       </div>
-      <button class="again" id="again" type="button">Record again</button>
+      <button class="again" id="again" type="button" data-t="again">Record again</button>
     </div>
 
     <!-- text: typed, or spoken with the keyboard's dictation microphone -->
-    <label class="sr" for="note">Note</label>
-    <textarea class="note" id="note" rows="3" placeholder="Or write a few words. The keyboard's microphone works here too."></textarea>
+    <label class="sr" for="note" data-t="noteLabel">Note</label>
+    <textarea class="note" id="note" rows="3" placeholder="Or write a few words. The keyboard's microphone works here too." data-t-ph="notePh"></textarea>
     <fieldset class="rested" id="rested">
-      <legend>How rested do you feel?</legend>
-      <div class="dots" role="radiogroup" aria-label="How rested, 1 to 5">
+      <legend data-t="rested">How rested do you feel?</legend>
+      <div class="dots" role="radiogroup" aria-label="How rested, 1 to 5" data-t-aria="restedAria">
         <button type="button" role="radio" aria-checked="false" data-v="1">1</button>
         <button type="button" role="radio" aria-checked="false" data-v="2">2</button>
         <button type="button" role="radio" aria-checked="false" data-v="3">3</button>
         <button type="button" role="radio" aria-checked="false" data-v="4">4</button>
         <button type="button" role="radio" aria-checked="false" data-v="5">5</button>
       </div>
-      <div class="ends"><span>Exhausted</span><span>Fully rested</span></div>
+      <div class="ends"><span data-t="low">Exhausted</span><span data-t="high">Fully rested</span></div>
     </fieldset>
-    <button class="save" id="save" type="button" hidden>Save</button>
+    <button class="save" id="save" type="button" hidden data-t="save">Save</button>
   </section>
 
   <p class="foot" id="foot"></p>
-  <button class="link" id="openPast" type="button" hidden>Past mornings</button>
+  <button class="link" id="openPast" type="button" hidden data-t="past">Past mornings</button>
 </main>
 
 <!-- past mornings, newest first -->
 <main id="past" class="pastView" hidden>
   <header class="pastHead">
-    <h1>Past mornings</h1>
-    <button class="link" id="closePast" type="button">Done</button>
+    <h1 data-t="past">Past mornings</h1>
+    <button class="link" id="closePast" type="button" data-t="done">Done</button>
   </header>
   <ol class="list" id="list"></ol>
   <div class="exportBox" id="exportBox">
     <button class="export" id="export" type="button">Export all notes</button>
-    <p class="small">Saves one file with every morning and voice note. Choose "Save to Files" and pick iCloud Drive.</p>
+    <p class="small" data-t="exportNote">Saves one file with every morning and voice note. Choose "Save to Files" and pick iCloud Drive.</p>
   </div>
 </main>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script>
-const APP_VERSION = "0.8";
+const APP_VERSION = "0.9";
 const $ = id => document.getElementById(id);
+
+/* ---------- languages: English and Korean; the choice stays on the phone ---------- */
+const TEXT = {
+  en: {
+    title: "How was the night?", hint: "Tap and tell", hintStop: "Tap to stop", again: "Record again",
+    noteLabel: "Note", notePh: "Or write a few words. The keyboard's microphone works here too.",
+    rested: "How rested do you feel?", restedAria: "How rested, 1 to 5", low: "Exhausted", high: "Fully rested",
+    save: "Save", past: "Past mornings", done: "Done", exportAll: "Export all notes", preparing: "Preparing...",
+    tapAgain: "Tap again to save the file",
+    exportNote: 'Saves one file with every morning and voice note. Choose "Save to Files" and pick iCloud Drive.',
+    startRec: "Start recording", stopRec: "Stop recording", play: "Play", pause: "Pause", stop: "Stop",
+    noRecorder: "This phone can't record here. Please type instead.",
+    noMic: "Microphone not allowed. Check Settings to allow it.",
+    tooShort: "That was too short. Try again.", cantPlay: "Can't play this recording.",
+    savedAt: t => "Saved at " + t, saveFailed: "Could not save. Please try again.",
+    exportReady: "Export ready", exportFailed: "Export failed. Please try again.",
+    today: n => n === 1 ? "1 note saved today" : n + " notes saved today",
+    empty: "Nothing saved yet.", voice: "voice", restedOf: n => "Rested " + n + " of 5",
+    fileExported: "Exported", fileCount: n => n === 1 ? "1 note" : n + " notes",
+    fileRested: n => "Rested: " + n + " of 5", fileVoice: "Voice note",
+    switchTo: "한국어"
+  },
+  ko: {
+    title: "지난밤은 어땠어요?", hint: "눌러서 말해 보세요", hintStop: "눌러서 멈추기", again: "다시 녹음",
+    noteLabel: "메모", notePh: "또는 몇 마디 적어 보세요. 키보드의 마이크도 쓸 수 있어요.",
+    rested: "얼마나 개운한가요?", restedAria: "개운함, 1부터 5까지", low: "몹시 피곤함", high: "아주 개운함",
+    save: "저장", past: "지난 기록", done: "완료", exportAll: "모든 기록 내보내기", preparing: "준비 중...",
+    tapAgain: "한 번 더 눌러 파일 저장",
+    exportNote: '모든 아침 기록과 음성 메모를 파일 하나로 저장해요. "파일에 저장"을 누르고 iCloud Drive를 고르세요.',
+    startRec: "녹음 시작", stopRec: "녹음 멈추기", play: "재생", pause: "일시정지", stop: "정지",
+    noRecorder: "이 기기에서는 녹음할 수 없어요. 글로 적어 주세요.",
+    noMic: "마이크 권한이 없어요. 설정에서 허용해 주세요.",
+    tooShort: "너무 짧아요. 다시 해 보세요.", cantPlay: "이 녹음을 재생할 수 없어요.",
+    savedAt: t => t + "에 저장했어요", saveFailed: "저장하지 못했어요. 다시 해 보세요.",
+    exportReady: "내보내기 준비 완료", exportFailed: "내보내기에 실패했어요. 다시 해 보세요.",
+    today: n => "오늘 저장한 기록 " + n + "개",
+    empty: "아직 저장한 기록이 없어요.", voice: "음성", restedOf: n => "개운함 5점 중 " + n + "점",
+    fileExported: "내보낸 날짜", fileCount: n => "기록 " + n + "개",
+    fileRested: n => "개운함: 5점 중 " + n + "점", fileVoice: "음성 메모",
+    switchTo: "English"
+  }
+};
+const LANG_KEY = "mn1_lang";
+let lang = (() => {
+  try { const saved = localStorage.getItem(LANG_KEY); if (saved === "en" || saved === "ko") return saved; } catch (e) {}
+  return /^ko\b/i.test(navigator.language || "") ? "ko" : "en";   // first start: follow the iPhone's language
+})();
+const T = (key, arg) => { const v = TEXT[lang][key]; return typeof v === "function" ? v(arg) : v; };
+const LOCALE = () => lang === "ko" ? "ko-KR" : undefined;
 
 /* ---------- storage: IndexedDB on this phone only ---------- */
 const DB_NAME = "morning-notes", STORE = "notes";
@@ -210,9 +263,9 @@ if (navigator.storage && navigator.storage.persist) navigator.storage.persist().
 
 /* ---------- helpers ---------- */
 const fmt = s => { s = Math.max(0, Math.round(s)); return Math.floor(s/60) + ":" + String(s%60).padStart(2,"0"); };
-const timeOf = d => d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+const timeOf = d => d.toLocaleTimeString(LOCALE(), { hour: "2-digit", minute: "2-digit" });
 function toast(msg){ const t = $("toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove("show"), 2600); }
-$("day").textContent = new Date().toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" });
+
 
 /* ---------- recording ---------- */
 let recorder = null, stream = null, chunks = [], startedAt = 0, tick = null;
@@ -228,12 +281,12 @@ function pickMime(){
 
 async function startRecording(){
   if (!navigator.mediaDevices || !window.MediaRecorder){
-    toast("This phone can't record here. Please type instead."); return;
+    toast(T("noRecorder")); return;
   }
   try {
     stream = await navigator.mediaDevices.getUserMedia({ audio: true });
   } catch (e) {
-    toast("Microphone not allowed. Check Settings to allow it."); return;
+    toast(T("noMic")); return;
   }
   const mime = pickMime();
   recorder = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
@@ -258,7 +311,7 @@ function onStopped(){
   const mime = (recorder && recorder.mimeType) || (chunks[0] && chunks[0].type) || "audio/mp4";
   const blob = new Blob(chunks, { type: mime });
   setRecordingUi(false);
-  if (!blob.size || seconds < 0.8){ toast("That was too short. Try again."); return; }
+  if (!blob.size || seconds < 0.8){ toast(T("tooShort")); return; }
   pending = { blob, mime, seconds };
   showReview();
   updateSave();
@@ -266,10 +319,10 @@ function onStopped(){
 
 function setRecordingUi(on){
   $("mic").classList.toggle("rec", on);
-  $("mic").setAttribute("aria-label", on ? "Stop recording" : "Start recording");
+  $("mic").setAttribute("aria-label", T(on ? "stopRec" : "startRec"));
   $("micIcon").toggleAttribute("hidden", on); $("stopIcon").toggleAttribute("hidden", !on);  // SVG has no .hidden property
   $("timer").hidden = !on; $("timer").textContent = "0:00";
-  $("hint").textContent = on ? "Tap to stop" : "Tap and tell";
+  $("hint").textContent = T(on ? "hintStop" : "hint");
   $("note").hidden = on;
   $("rested").hidden = on;
   updateSave();
@@ -324,10 +377,10 @@ function showReview(){
   };
   a.onended = () => { setPlaying(false); $("progress").style.width = "0"; $("len").textContent = fmt(secs); };
 }
-function setPlaying(on){ $("playIcon").toggleAttribute("hidden", on); $("pauseIcon").toggleAttribute("hidden", !on); $("play").setAttribute("aria-label", on ? "Pause" : "Play"); }
+function setPlaying(on){ $("playIcon").toggleAttribute("hidden", on); $("pauseIcon").toggleAttribute("hidden", !on); $("play").setAttribute("aria-label", T(on ? "pause" : "play")); }
 $("play").addEventListener("click", () => {
   if (!audio) return;
-  if (audio.paused){ audio.play().then(() => setPlaying(true)).catch(() => toast("Can't play this recording.")); }
+  if (audio.paused){ audio.play().then(() => setPlaying(true)).catch(() => toast(T("cantPlay"))); }
   else { audio.pause(); setPlaying(false); }
 });
 
@@ -355,7 +408,7 @@ $("save").addEventListener("click", async () => {
       note.seconds = Math.round(pending.seconds);
     }
     await addNote(note);
-    toast("Saved at " + timeOf(now));
+    toast(T("savedAt", timeOf(now)));
     $("note").value = "";
     rested = 0; showRested();
     try { localStorage.removeItem(DRAFT_KEY); localStorage.removeItem(RESTED_KEY); } catch (e) {}
@@ -363,7 +416,7 @@ $("save").addEventListener("click", async () => {
     dropRecording();
     refreshFoot();
   } catch (e) {
-    toast("Could not save. Please try again.");
+    toast(T("saveFailed"));
   } finally {
     $("save").disabled = false;
   }
@@ -374,7 +427,7 @@ async function refreshFoot(){
   try {
     const today = new Date().toDateString();
     const n = (await allNotes()).filter(x => new Date(x.createdAt).toDateString() === today).length;
-    $("foot").textContent = n ? (n === 1 ? "1 note saved today" : n + " notes saved today") : "";
+    $("foot").textContent = n ? T("today", n) : "";
     $("openPast").hidden = !(await allNotes()).length;
   } catch (e) { $("foot").textContent = ""; }
 }
@@ -386,7 +439,7 @@ let pastAudio = null, pastUrl = null, pastBtn = null;
 function stopPast(){
   if (pastAudio){ pastAudio.onended = null; pastAudio.pause(); pastAudio = null; }
   if (pastUrl){ URL.revokeObjectURL(pastUrl); pastUrl = null; }
-  if (pastBtn){ pastBtn.innerHTML = PLAY_SVG; pastBtn.setAttribute("aria-label", "Play"); pastBtn = null; }
+  if (pastBtn){ pastBtn.innerHTML = PLAY_SVG; pastBtn.setAttribute("aria-label", T("play")); pastBtn = null; }
 }
 function playPast(note, btn){
   const same = pastBtn === btn;
@@ -394,34 +447,34 @@ function playPast(note, btn){
   if (same) return;                       // second tap on the same note = stop
   pastUrl = URL.createObjectURL(new Blob([note.audio], { type: note.audioType || "audio/mp4" }));
   pastAudio = new Audio(pastUrl); pastBtn = btn;
-  btn.innerHTML = PAUSE_SVG; btn.setAttribute("aria-label", "Stop");
+  btn.innerHTML = PAUSE_SVG; btn.setAttribute("aria-label", T("stop"));
   pastAudio.onended = stopPast;
-  pastAudio.play().catch(() => { stopPast(); toast("Can't play this recording."); });
+  pastAudio.play().catch(() => { stopPast(); toast(T("cantPlay")); });
 }
 async function showPast(){
   stopPast();
   const notes = (await allNotes()).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const list = $("list"); list.textContent = "";
-  if (!notes.length){ const li = document.createElement("li"); li.className = "empty"; li.textContent = "Nothing saved yet."; list.append(li); }
+  if (!notes.length){ const li = document.createElement("li"); li.className = "empty"; li.textContent = T("empty"); list.append(li); }
   for (const n of notes){
     const d = new Date(n.createdAt);
     const li = document.createElement("li"); li.className = "item";
     const top = document.createElement("div"); top.className = "top";
     const when = document.createElement("div"); when.className = "when";
     const dd = document.createElement("span"); dd.className = "d";
-    dd.textContent = d.toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" });
+    dd.textContent = d.toLocaleDateString(LOCALE(), { weekday: "long", day: "numeric", month: "long" });
     const tt = document.createElement("span"); tt.className = "t";
-    tt.textContent = timeOf(d) + (n.seconds ? " · voice " + fmt(n.seconds) : "");
+    tt.textContent = timeOf(d) + (n.seconds ? " · " + T("voice") + " " + fmt(n.seconds) : "");
     when.append(dd, tt); top.append(when);
     if (n.rested){
       const sc = document.createElement("span"); sc.className = "score";
-      sc.setAttribute("aria-label", "Rested " + n.rested + " of 5");
+      sc.setAttribute("aria-label", T("restedOf", n.rested));
       sc.innerHTML = n.rested + "<small>/5</small>";
       top.append(sc);
     }
     if (n.audio){
       const b = document.createElement("button"); b.type = "button"; b.className = "play";
-      b.innerHTML = PLAY_SVG; b.setAttribute("aria-label", "Play");
+      b.innerHTML = PLAY_SVG; b.setAttribute("aria-label", T("play"));
       b.addEventListener("click", () => playPast(n, b));
       top.append(b);
     }
@@ -476,19 +529,19 @@ async function buildExport(){
   const notes = (await allNotes()).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const enc = new TextEncoder(), files = [], data = [];
   const today = new Date(), folder = "Morning Notes " + stamp(today).slice(0, 10) + "/";
-  const lines = ["Morning Notes", "Exported " + today.toLocaleString([], { dateStyle: "long", timeStyle: "short" }), notes.length + (notes.length === 1 ? " note" : " notes"), ""];
+  const lines = ["Morning Notes", T("fileExported") + " " + today.toLocaleString(LOCALE(), { dateStyle: "long", timeStyle: "short" }), T("fileCount", notes.length), ""];
   const used = new Set();
   for (const n of notes){
     const d = new Date(n.createdAt);
-    lines.push(d.toLocaleDateString([], { weekday: "long", day: "numeric", month: "long", year: "numeric" }) + ", " + timeOf(d));
-    if (n.rested) lines.push("Rested: " + n.rested + " of 5");
+    lines.push(d.toLocaleDateString(LOCALE(), { weekday: "long", day: "numeric", month: "long", year: "numeric" }) + ", " + timeOf(d));
+    if (n.rested) lines.push(T("fileRested", n.rested));
     let audioFile = null;
     if (n.audio){
       let base = stamp(d), name = base + extFor(n.audioType), i = 2;
       while (used.has(name)) name = base + " (" + i++ + ")" + extFor(n.audioType);
       used.add(name); audioFile = "Voice notes/" + name;
       files.push({ name: folder + audioFile, data: new Uint8Array(n.audio) });
-      lines.push("Voice note: " + name + (n.seconds ? " (" + fmt(n.seconds) + ")" : ""));
+      lines.push(T("fileVoice") + ": " + name + (n.seconds ? " (" + fmt(n.seconds) + ")" : ""));
     }
     if (n.text) lines.push(n.text);
     lines.push("", "----------", "");
@@ -502,7 +555,7 @@ async function buildExport(){
 }
 
 let readyFile = null;
-function resetExport(){ readyFile = null; $("export").textContent = "Export all notes"; $("export").disabled = false; }
+function resetExport(){ readyFile = null; $("export").textContent = T("exportAll"); $("export").disabled = false; }
 async function shareFile(file){
   if (navigator.canShare && navigator.canShare({ files: [file] })){
     await navigator.share({ files: [file], title: file.name });
@@ -515,23 +568,47 @@ $("export").addEventListener("click", async () => {
   const btn = $("export");
   try {
     if (!readyFile){
-      btn.disabled = true; btn.textContent = "Preparing...";
+      btn.disabled = true; btn.textContent = T("preparing");
       readyFile = await buildExport();
       btn.disabled = false;
     }
     await shareFile(readyFile);
-    toast("Export ready");
+    toast(T("exportReady"));
     resetExport();
   } catch (e) {
     btn.disabled = false;
     if (e && e.name === "AbortError"){ resetExport(); return; }          // she closed the share sheet
     if (e && e.name === "NotAllowedError" && readyFile){                   // iPhone wants a fresh tap
-      btn.textContent = "Tap again to save the file"; return;
+      btn.textContent = T("tapAgain"); return;
     }
-    resetExport(); toast("Export failed. Please try again.");
+    resetExport(); toast(T("exportFailed"));
   }
 });
 refreshFoot();
+
+/* ---------- show every text in the chosen language ---------- */
+function applyLang(){
+  document.documentElement.lang = lang;
+  document.querySelectorAll("[data-t]").forEach(el => { el.textContent = T(el.dataset.t); });
+  document.querySelectorAll("[data-t-ph]").forEach(el => { el.placeholder = T(el.dataset.tPh); });
+  document.querySelectorAll("[data-t-aria]").forEach(el => { el.setAttribute("aria-label", T(el.dataset.tAria)); });
+  const recording = recorder && recorder.state === "recording";
+  $("hint").textContent = T(recording ? "hintStop" : "hint");
+  $("mic").setAttribute("aria-label", T(recording ? "stopRec" : "startRec"));
+  $("play").setAttribute("aria-label", T(audio && !audio.paused ? "pause" : "play"));
+  $("day").textContent = new Date().toLocaleDateString(LOCALE(), { weekday: "long", day: "numeric", month: "long" });
+  $("lang").textContent = T("switchTo");
+  $("lang").lang = lang === "ko" ? "en" : "ko";
+  if (!$("export").disabled) $("export").textContent = readyFile ? T("tapAgain") : T("exportAll");
+  refreshFoot();
+  if (!$("past").hidden) showPast();
+}
+$("lang").addEventListener("click", () => {
+  lang = lang === "ko" ? "en" : "ko";
+  try { localStorage.setItem(LANG_KEY, lang); } catch (e) {}
+  applyLang();
+});
+applyLang();
 
 // Works offline once opened: the service worker keeps the app's own files on the phone.
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});

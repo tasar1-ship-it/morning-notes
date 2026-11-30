@@ -1,5 +1,5 @@
 /* Morning Notes service worker. Bump CACHE on every deploy that changes a cached file. */
-var CACHE = 'morning-notes-v2';
+var CACHE = 'morning-notes-v4';
 var SHELL = ['./', 'index.html', 'manifest.json', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', function (e) {
